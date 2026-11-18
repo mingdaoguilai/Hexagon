@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#122620">
+  <title>Hexagon · 围猎棋</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%23c7aa70' d='M32 2 59 17v30L32 62 5 47V17z'/%3E%3Ctext x='16' y='44' font-size='34'%3E王%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/src/ui/style.css">
+</head>
+<body>
+  <header><a class="brand" href="/">⬡ <span>HEXAGON<small>六边形围猎棋</small></span></a><div class="prototype">本地双人 · 原型 v0.1</div><button id="new-game" class="quiet">重新开局</button></header>
+  <main>
+    <section class="play-area" aria-label="棋盘区域">
+      <div class="board-heading"><div><span class="eyebrow">THE HUNT BEGINS</span><h1>步步相连，围住王。</h1></div><label>棋盘 <select id="radius"><option value="4">R4 · 61 格</option><option value="5" selected>R5 · 91 格</option><option value="6">R6 · 127 格</option></select></label></div>
+      <div class="kings" id="kings"></div>
+      <svg id="board" viewBox="-400 -400 800 800" role="group" aria-label="六边形棋盘"></svg>
+      <div class="legend"><span><i class="dot legal"></i>可选落点</span><span><i class="dot patch"></i>需要太华</span><span>点击己方棋子查看行动范围</span></div>
+    </section>
+    <aside>
+      <div class="turn-line"><span id="turn-badge"></span><span id="turn-count"></span></div>
+      <h2 id="turn-title"></h2><p id="status" role="status" aria-live="polite"></p>
+      <div id="selection-detail" class="detail"></div>
+      <div id="modes" class="modes"></div>
+      <div class="hand-heading"><h3>你的手牌</h3><span id="deck-count"></span></div>
+      <div id="hand" class="hand"></div>
+      <div class="turn-actions"><button id="cancel" class="quiet">取消选择</button><button id="pass">Pass · 跳过</button><button id="resign" class="quiet">认输</button></div>
+      <details><summary>玩法速览</summary><p>每回合部署、移动、技能或 Pass，四选一。围住对方国王的全部棋盘内邻格即可获胜。</p><p>部署必须贴己方棋子；移动后地图保持连通。地形永久占格，教授可以压住棋子。金色落点需要消耗太华补位。</p><p>两人轮流操作同一设备。交接时会遮住手牌，请上一位玩家移开视线后再揭示。本机原型不提供防作弊或网络联机。</p></details>
+      <details><summary>对局记录 <span id="log-count"></span></summary><ol id="history"></ol></details>
+    </aside>
+  </main>
+  <footer>有限的棋盘，无限的围猎。 <span>依据规则设定 v0.3 · 待决规则采用原型默认值</span></footer>
+  <dialog id="handoff"><div class="dialog-mark">⬡</div><span class="eyebrow">PASS THE BOARD</span><h2 id="handoff-title"></h2><p>请将设备交给当前玩家，<br>确认对手已移开视线后查看手牌。</p><button id="reveal">准备好了，查看手牌</button></dialog>
+  <dialog id="patch-dialog"><h2>太华 · 补位确认</h2><p>该操作会断开地图，需要消耗一张太华，永久填入一个补位格。取消不会消耗回合或手牌。</p><div id="patch-choices"></div><button id="cancel-patch" class="quiet">取消操作</button></dialog>
+  <script type="module" src="/src/ui/app.js"></script>
+</body></html>

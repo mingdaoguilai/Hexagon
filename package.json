@@ -1,0 +1,14 @@
+{
+  "name": "hexagon-board-game",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Hexagon 六边形围猎棋本地双人原型",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "node --test",
+    "check": "node --check src/engine/game.js && node --check src/ui/app.js && node --check scripts/serve.mjs"
+  }
+}

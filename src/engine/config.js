@@ -1,0 +1,20 @@
+export const NAMES = { king: '国王', ghost: '幽灵', crescent: '新月', professor: '教授', dragon: '水龙', taihua: '太华', blade: '利刃', terrain: '地形' };
+export const SYMBOLS = { king: '王', ghost: '幽', crescent: '月', professor: '教', dragon: '龙', taihua: '华', blade: '刃', terrain: '◆' };
+export const ABILITIES = { king: ['move'], ghost: ['skill'], crescent: ['skill'], professor: ['move', 'skill'], dragon: ['skill'], blade: ['move', 'skill'] };
+export const DEFAULT_CONFIG = {
+  radius: 5, center: { q: 2, r: 0 }, initialHand: 10, secondPlayerBonus: 1,
+  handLimit: 12, drawPerTurn: 1, drawOnFirstTurn: false,
+  professorCanMountKing: true, bladeCanPatch: false,
+  // v0.3 第 9.11 节：只在该棋子所属玩家回合开始时推进冷却。
+  cooldownTick: 'owner', ghostLockPermanent: false,
+  deck: { ghost: 6, crescent: 4, professor: 2, dragon: 3, taihua: 2, blade: 3 },
+};
+export const DESCRIPTIONS = {
+  king: '单步移动。棋盘内邻格全部被占据时落败。',
+  ghost: '沿空格连续滚动，每步保持连通且压力不超过 3；当前压力达到 4 时无法行动。',
+  crescent: '连续滚动 1–3 步，每一步都必须保持地图连通。',
+  professor: '单步移动，或压到相邻地形、非教授棋子上，冻结底层棋子。',
+  dragon: '自身不动，将一个方向上连续的棋子串整体推一格。',
+  taihua: '主动部署为地形；操作断图时可消耗手牌自动补位。',
+  blade: '单步移动，或斩杀相邻非国王棋子；技能后下个己方回合归鞘。',
+};
