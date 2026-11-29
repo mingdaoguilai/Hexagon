@@ -67,5 +67,13 @@
   <footer>有限的棋盘，无限的围猎。 <span>依据规则设定 v0.5 · 待决规则采用原型默认值</span></footer>
   <dialog id="handoff"><div id="opponent-turn" class="turn-notice" role="status" hidden></div><h2 id="handoff-title"></h2><p>请将设备交给当前玩家，<br>确认对手已移开视线后查看手牌。</p><div class="handoff-actions"><button id="reveal">准备好了，查看手牌</button><button id="handoff-menu" class="quiet">返回首页</button></div></dialog>
   <dialog id="patch-dialog"><h2>太华 · 补位确认</h2><p>该操作会断开地图，需要消耗一张太华，永久填入一个补位格。取消不会消耗回合或手牌。</p><div id="patch-choices"></div><button id="cancel-patch" class="quiet">取消操作</button></dialog>
+  <dialog id="result-dialog" class="result-dialog" aria-labelledby="result-title" aria-describedby="result-reason">
+    <h2 id="result-title"></h2>
+    <p id="result-reason"></p>
+    <div class="result-actions">
+      <button id="play-again" autofocus>再来一局</button>
+      <button id="result-home" class="quiet">回到首页</button>
+    </div>
+  </dialog>
   <script type="module" src="/src/ui/app.js"></script>
 </body></html>

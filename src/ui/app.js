@@ -38,6 +38,7 @@ function startGame(chosenMode) {
 }
 function newGame() {
   stopComputer();
+  if ($('result-dialog').open) $('result-dialog').close();
   state = createGame({ radius: Number($('radius').value) });
   selection = null; mode = 'move'; revealed = false; hints = []; pendingAction = null;
   selectedBellId = undefined;
@@ -52,6 +53,7 @@ function returnToMenu() {
   state = null;
   gameMode = null;
   if ($('handoff').open) $('handoff').close();
+  if ($('result-dialog').open) $('result-dialog').close();
   setScreen(false);
   $('start-computer').focus();
 }
@@ -348,11 +350,30 @@ function updateState(next) {
     revealed = false;
     showTurnNotice();
     render();
+    showResult();
   } else if (state.turn !== previousTurn) {
     beginTurn();
   } else {
     render();
   }
+}
+function showResult() {
+  const winner = state.winner;
+  const loser = 1 - winner;
+  const humanMode = gameMode === 'computer';
+  const humanLost = humanMode && loser === 0;
+  const resigned = state.history.at(-1)?.action.kind === 'resign';
+  const losingSide = humanMode && loser === 0 ? '你' : playerName(loser);
+  const explanation = resigned ? `${losingSide}认输` : `${losingSide}的国王被围住`;
+  $('result-title').textContent = humanMode
+    ? humanLost ? '失败' : '胜利'
+    : `${playerName(winner)}胜利`;
+  $('result-reason').textContent = humanMode
+    ? `${explanation}。`
+    : `${playerName(loser)}失败。${explanation}。`;
+  const dialog = $('result-dialog');
+  dialog.classList.toggle('result-defeat', humanLost);
+  dialog.showModal();
 }
 $('reveal').onclick = () => {
   revealed = true;
@@ -380,3 +401,5 @@ $('start-computer').onclick = () => startGame('computer');
 $('start-local').onclick = () => startGame('local');
 $('back-menu').onclick = returnToMenu;
 $('handoff-menu').onclick = returnToMenu;
+$('play-again').onclick = newGame;
+$('result-home').onclick = returnToMenu;
