@@ -79,18 +79,6 @@ function* candidates(state) {
   }
 }
 
-function* resolvePatches(state, action, outcome, deadline) {
-  if (outcome.ok) {
-    yield { action, state: outcome.state };
-    return;
-  }
-  for (const { at } of outcome.needsPatch?.choices ?? []) {
-    if (performance.now() >= deadline) return;
-    const confirmed = { ...action, patches: [...(action.patches ?? []), at] };
-    yield* resolvePatches(state, confirmed, applyAction(state, confirmed), deadline);
-  }
-}
-
 function keepBest(lines, candidate, size) {
   lines.push(candidate);
   lines.sort((a, b) => b.score - a.score || a.actions.length - b.actions.length);
@@ -105,15 +93,15 @@ function planTurn(position, deadline, width) {
     const next = [];
     for (const line of frontier) {
       for (const { action, outcome } of candidates(line.state)) {
-        for (const child of resolvePatches(line.state, action, outcome, deadline)) {
-          child.state.history = [];
-          const actions = [...line.actions, child.action];
-          const score = evaluate(child.state, owner);
-          const result = { state: child.state, actions, score };
-          if (score === WIN) return [result];
-          const finished = child.state.phase === 'ended' || child.state.turn !== owner;
-          keepBest(finished ? completed : next, result, width);
-        }
+        if (!outcome.ok) continue;
+        const state = outcome.state;
+        state.history = [];
+        const actions = [...line.actions, action];
+        const score = evaluate(state, owner);
+        const result = { state, actions, score };
+        if (score === WIN) return [result];
+        const finished = state.phase === 'ended' || state.turn !== owner;
+        keepBest(finished ? completed : next, result, width);
         if (performance.now() >= deadline) return completed;
       }
     }

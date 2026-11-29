@@ -106,10 +106,11 @@ test('mirror transports an enemy to the opposite cell, and an articulation point
   assert.equal(applyAction(state, hint.action).ok, false);
   state.players[0].hand = ['taihua'];
   const before = structuredClone(state);
-  const pending = applyAction(state, hint.action);
-  assert.deepEqual(pending.needsPatch.choices[0].at, coord(0, -1));
+  const outcome = applyAction(state, hint.action);
+  assert.ok(outcome.ok, outcome.error);
+  assert.deepEqual(outcome.patches, [coord(0, -1)]);
   assert.deepEqual(state, before);
-  const repaired = play(state, { ...hint.action, patches: [coord(0, -1)] });
+  const repaired = outcome.state;
   assert.equal(repaired.board.cells['0,-1'].base.kind, 'taihua');
   assert.equal(repaired.players[0].hand.length, 0);
   assert.ok(isConnected(repaired.board));

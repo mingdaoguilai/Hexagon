@@ -5,7 +5,10 @@ import { neighbors, DIRS, key, isEmpty } from './hex.js';
 // UI suggestions use the exact same reducer as submitted actions.
 export function suggestions(state, selection, mode = 'move', selectedBellId) {
   return actionOutcomes(state, selection, mode, selectedBellId).map(({ outcome, ...hint }) => ({
-    ...hint, patch: !!outcome.needsPatch,
+    ...hint,
+    patch: outcome.patches.length > 0,
+    patches: outcome.patches,
+    patchLoss: outcome.patches.length > 0 && outcome.state.phase === 'ended' && outcome.state.winner !== state.turn,
   }));
 }
 
@@ -18,7 +21,7 @@ export function actionOutcomes(state, selection, mode = 'move', selectedBellId) 
   const probe = (action, at, destination) => {
     const outcome = applyAction(state, action);
     const previous = result.get(key(at));
-    if ((outcome.ok || outcome.needsPatch) && (!previous || (outcome.ok && !previous.outcome.ok))) {
+    if (outcome.ok && (!previous || outcome.patches.length < previous.outcome.patches.length)) {
       result.set(key(at), { action, at, destination, outcome });
     }
     return outcome;
@@ -42,14 +45,25 @@ export function actionOutcomes(state, selection, mode = 'move', selectedBellId) 
       probe(action, at);
     }
   } else if (p.kind === 'ghost' || p.kind === 'crescent') {
-    const queue = [[p.coord]], seen = new Set([key(p.coord)]);
+    const start = key(p.coord);
+    const hasTaihua = state.players[state.turn].hand.includes('taihua');
+    const queue = [[p.coord]], seen = new Set([`${start}|`]);
     for (let i = 0; i < queue.length; i++) {
       const path = queue[i];
       if (p.kind === 'crescent' && path.length >= 4) continue;
       for (const at of neighbors(state.board, path.at(-1))) {
-        if (seen.has(key(at)) || !isEmpty(state.board, at)) continue;
-        const nextPath = [...path, at], outcome = probe({ kind: 'skill', pieceId: p.id, path: nextPath }, at);
-        if (outcome.ok) { seen.add(key(at)); queue.push(nextPath); }
+        const target = key(at);
+        if (!hasTaihua && seen.has(`${target}|`)) continue;
+        if (target !== start && !isEmpty(state.board, at)) continue;
+        const nextPath = [...path, at];
+        const action = { kind: 'skill', pieceId: p.id, path: nextPath };
+        const outcome = target === start ? applyAction(state, action) : probe(action, at);
+        if (!outcome.ok) continue;
+        const layout = `${target}|${outcome.patches.map(key).sort().join(';')}`;
+        if (!seen.has(layout)) {
+          seen.add(layout);
+          queue.push(nextPath);
+        }
       }
     }
   } else if (p.kind === 'dragon') {

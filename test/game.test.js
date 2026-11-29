@@ -131,20 +131,65 @@ test('dragon fails atomically when segment hits terrain, boundary or suppression
   s.board.cells['1,-1'].rider = { id: 'rider', kind: 'professor', owner: 1, layer: 'rider', coord: { q: 1, r: -1 } };
   assert.equal(applyAction(s, { kind: 'skill', pieceId: p.id, pushDir: { q: 1, r: 0 } }).ok, false);
 });
-test('taihua patch requires explicit choice, consumes one card and no extra turn', () => {
+test('dragon can move into an adjacent empty cell as a normal action', () => {
+  const state = fresh();
+  const dragon = put(state, 'dragon', 0, -1);
+  const hint = suggestions(state, { pieceId: dragon.id }, 'move').find(h => key(h.at) === '1,-1');
+  assert.ok(hint);
+  const next = accepted(state, hint.action);
+  assert.equal(next.board.cells['0,-1'], undefined);
+  assert.equal(next.board.cells['1,-1'].base.id, dragon.id);
+  assert.equal(next.turn, 1);
+});
+test('a dragon push repairs the first vacated cell of the pushed chain', () => {
+  const state = fresh();
+  const dragon = put(state, 'dragon', 0, -2);
+  put(state, 'blade', 0, -1);
+  const first = put(state, 'blade', 1, -2);
+  const second = put(state, 'blade', 2, -2);
+  state.players[0].hand = ['taihua'];
+  const action = { kind: 'skill', pieceId: dragon.id, pushDir: { q: 1, r: 0 } };
+  const result = applyAction(state, action);
+  assert.ok(result.ok, result.error);
+  assert.deepEqual(result.patches, [first.coord]);
+  assert.equal(result.state.board.cells['0,-2'].base.id, dragon.id);
+  assert.equal(result.state.board.cells['1,-2'].base.kind, 'taihua');
+  assert.equal(result.state.board.cells['2,-2'].base.id, first.id);
+  assert.equal(result.state.board.cells['3,-2'].base.id, second.id);
+});
+test('Taihua automatically repairs the vacated cell and records the actual patch', () => {
   const s = fresh(); const p = put(s, 'blade', 2, 0); s.players[0].hand = ['taihua'];
   const action = { kind: 'move', pieceId: p.id, to: { q: 2, r: -1 } };
-  const copy = structuredClone(s), pending = applyAction(s, action);
-  assert.ok(pending.needsPatch); assert.ok(pending.needsPatch.choices.some(c => sameCoord(c.at, { q: 2, r: 0 })));
-  assert.deepEqual(s, copy);
-  const next = accepted(s, { ...action, patches: [{ q: 2, r: 0 }] });
+  const copy = structuredClone(s);
+  const outcome = applyAction(s, action);
+  assert.ok(outcome.ok, outcome.error);
+  assert.deepEqual(outcome.patches, [p.coord]);
+  const next = outcome.state;
   assert.equal(next.board.cells['2,0'].base.kind, 'taihua'); assert.equal(next.players[0].hand.length, 0); assert.equal(next.turnCount, 2); assert.ok(isConnected(next.board));
+  assert.equal(next.board.cells['3,-1'], undefined);
+  assert.deepEqual(playerView(next, 1).history.at(-1).patchCount, 1);
+  const legacy = accepted(s, { ...action, patches: [{ q: 3, r: -1 }] });
+  assert.deepEqual(next, legacy);
+  assert.deepEqual(s, copy);
 });
-const sameCoord = (a, b) => a.q === b.q && a.r === b.r;
+test('a route can continue after an automatic patch on an intermediate step', () => {
+  const state = fresh();
+  const crescent = put(state, 'crescent', 2, 0);
+  state.players[0].hand = ['taihua'];
+  const target = { q: 4, r: -1 };
+  const hint = suggestions(state, { pieceId: crescent.id }, 'skill').find(h => key(h.at) === key(target));
+  assert.ok(hint);
+  assert.deepEqual(hint.patches, [crescent.coord]);
+  assert.ok(hint.action.path.length > 2);
+  const next = accepted(state, hint.action);
+  assert.equal(next.board.cells[key(target)].base.id, crescent.id);
+  assert.equal(next.board.cells['2,0'].base.kind, 'taihua');
+  assert.equal(next.players[0].hand.length, 0);
+});
 test('disconnected kill is forbidden despite taihua in hand by default', () => {
   const s = fresh(); const b = put(s, 'blade', 2, -1); put(s, 'crescent', 2, 0, 1); s.players[0].hand = ['taihua'];
   const result = applyAction(s, { kind: 'skill', pieceId: b.id, killAt: { q: 2, r: 0 } });
-  assert.equal(result.ok, false); assert.equal(result.needsPatch, undefined);
+  assert.equal(result.ok, false);
 });
 test('blade cannot kill kings, terrain or taihua', () => {
   const s = fresh(); const p = put(s, 'blade', 0, -1);
@@ -185,10 +230,10 @@ test('seeded simulated matches preserve connectivity, kings, layering and immuta
     for (let i = 0; i < 50 && s.phase === 'playing'; i++) {
       const choices = [];
       for (let handIndex = 0; handIndex < s.players[s.turn].hand.length; handIndex++) choices.push(...suggestions(s, { handIndex }));
-      for (const p of pieces(s).filter(p => p.owner === s.turn)) for (const mode of ['move', 'skill', 'extraMove']) choices.push(...suggestions(s, { pieceId: p.id }, mode).filter(x => !x.patch));
+      for (const p of pieces(s).filter(p => p.owner === s.turn)) for (const mode of ['move', 'skill', 'extraMove']) choices.push(...suggestions(s, { pieceId: p.id }, mode));
       const a = choices.length ? choices[Math.floor(rng() * choices.length)].action : { kind: s.mainActionUsed ? 'endTurn' : 'pass' };
       const copy = structuredClone(s), result = applyAction(s, a);
-      assert.deepEqual(s, copy); if (result.needsPatch) continue;
+      assert.deepEqual(s, copy);
       assert.equal(result.ok, true, result.error); s = result.state;
       assert.ok(isConnected(s.board)); assert.equal(pieces(s).filter(p => p.kind === 'king').length, 2);
       for (const [k, cell] of Object.entries(s.board.cells)) {
