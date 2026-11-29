@@ -42,6 +42,13 @@
       <div class="board-heading"><div><span class="eyebrow">THE HUNT BEGINS</span><h1>步步相连，围住王。</h1></div><label>棋盘 <select id="radius"><option value="4">R4 · 61 格</option><option value="5" selected>R5 · 91 格</option><option value="6">R6 · 127 格</option></select></label></div>
       <div class="kings" id="kings"></div>
       <svg id="board" viewBox="-400 -400 800 800" role="group" aria-label="六边形棋盘"></svg>
+      <div id="route-preview" class="route-preview" hidden>
+        <p id="route-summary" role="status"></p>
+        <div id="route-actions" class="route-actions" hidden>
+          <button id="confirm-route">确认走这条路线</button>
+          <button id="cancel-route" class="quiet">取消路线</button>
+        </div>
+      </div>
       <div class="legend"><span><i class="dot legal"></i>可选落点</span><span><i class="dot patch"></i>需要太华</span><span>点击己方棋子查看行动范围</span></div>
     </section>
     <aside>

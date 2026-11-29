@@ -7,7 +7,9 @@ const $ = id => document.getElementById(id);
 let state, selection = null, mode = 'move', hints = [], revealed = false, pendingAction = null;
 let gameMode, computerWorker, computerTimer;
 let noticeTimer, selectedBellId;
+let selectedRoute;
 const COMPUTER = 1;
+const CELL_SIZE = 33;
 const playerName = owner => owner === 0 ? '青方' : gameMode === 'computer' ? '电脑' : '珊瑚方';
 const computerTurn = () => gameMode === 'computer' && state?.phase === 'playing' && state.turn === COMPUTER;
 const canAct = () => revealed && state?.phase === 'playing' && !computerTurn();
@@ -39,6 +41,7 @@ function newGame() {
   state = createGame({ radius: Number($('radius').value) });
   selection = null; mode = 'move'; revealed = false; hints = []; pendingAction = null;
   selectedBellId = undefined;
+  selectedRoute = undefined;
   if ($('patch-dialog').open) $('patch-dialog').close();
   beginTurn(false);
 }
@@ -126,6 +129,7 @@ function handoff(switched = false) {
 function select(next) {
   if (!canAct()) return;
   selection = next;
+  selectedRoute = undefined;
   if (next?.pieceId) {
     const p = pieces(state).find(p => p.id === next.pieceId);
     if (state.mainActionUsed) mode = 'extraMove';
@@ -148,6 +152,8 @@ function render() {
     $('status').textContent = '电脑正在行动…';
   } else if (hints.some(hint => hint.destination)) {
     $('status').textContent = '选择高亮的来源棋子，银镜会将它搬到正对面。';
+  } else if (hints.some(hint => hint.action.path)) {
+    $('status').textContent = '悬停或聚焦高亮落点可预览。点击落点后，确认路线才会移动。';
   } else if (selection) {
     $('status').textContent = `已标出 ${hints.length} 个可选目标，点击棋盘执行。`;
   } else if (state.mainActionUsed) {
@@ -185,10 +191,10 @@ function renderTurnEvents() {
 function renderBoard() {
   const board = $('board'); board.replaceChildren();
   const interactive = canAct();
-  const s = 33, extent = (state.board.radius + 1) * Math.sqrt(3) * s;
+  const s = CELL_SIZE, extent = (state.board.radius + 1) * Math.sqrt(3) * s;
   board.setAttribute('viewBox', `${-extent} ${-extent} ${extent * 2} ${extent * 2}`);
   for (const coord of allCells(state.board)) {
-    const x = 1.5 * s * (coord.q - state.board.center.q), y = Math.sqrt(3) * s * (coord.r - state.board.center.r + (coord.q - state.board.center.q) / 2);
+    const { x, y } = boardPoint(coord);
     const cell = state.board.cells[key(coord)], base = cell?.base, rider = cell?.rider;
     const hint = hints.find(h => same(h.at, coord));
     const transfer = hint?.destination ? ` 搬到 (${hint.destination.q}, ${hint.destination.r})` : '';
@@ -210,17 +216,60 @@ function renderBoard() {
       if (rider) { g.append(svg('circle', { cx: 17, cy: -17, r: 13, class: `token owner-${rider.owner}` })); g.append(svg('text', { x: 17, y: -12, class: 'rider-label' }, '教')); }
     } else if (hint) g.append(svg('circle', { r: 5, class: 'target' }));
     g.append(svg('title', {}, `${coord.q},${coord.r}${base ? ` ${NAMES[base.kind]}` : ''}${transfer}`));
+    if (hint?.action.path) {
+      const show = () => renderRoute(selectedRoute ?? hint);
+      const clear = () => renderRoute(selectedRoute);
+      g.addEventListener('pointerenter', show);
+      g.addEventListener('pointerleave', clear);
+      g.addEventListener('focus', show);
+      g.addEventListener('blur', clear);
+    }
     const activate = () => {
       if (!canAct()) return;
+      if (hint?.action.path) {
+        selectedRoute = hint;
+        renderRoute(selectedRoute);
+        return;
+      }
       if (hint) { submit(hint.action); return; }
       const p = rider?.owner === state.turn ? rider : base;
       if (p?.owner === state.turn) select({ pieceId: p.id });
-      else { selection = null; render(); }
+      else select(null);
     };
     g.addEventListener('click', activate);
-    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); } });
+    g.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      activate();
+      if (hint?.action.path && selectedRoute === hint) $('confirm-route').focus();
+    });
     board.append(g);
   }
+  board.append(svg('g', { id: 'route-overlay', 'aria-hidden': 'true' }));
+  renderRoute(selectedRoute);
+}
+function boardPoint({ q, r }) {
+  const column = q - state.board.center.q;
+  return { x: 1.5 * CELL_SIZE * column, y: Math.sqrt(3) * CELL_SIZE * (r - state.board.center.r + column / 2) };
+}
+function renderRoute(hint) {
+  const overlay = $('route-overlay');
+  overlay.replaceChildren();
+  $('route-preview').hidden = !hint;
+  $('route-actions').hidden = !selectedRoute;
+  if (!hint) return;
+
+  const path = hint.action.path;
+  const points = path.map(boardPoint);
+  overlay.setAttribute('class', hint.patch ? 'route-needs-patch' : '');
+  overlay.append(svg('polyline', { points: points.map(({ x, y }) => `${x},${y}`).join(' ') }));
+  points.forEach(({ x, y }, step) => {
+    if (!step) return;
+    overlay.append(svg('circle', { cx: x, cy: y, r: 10 }));
+    overlay.append(svg('text', { x, y }, step));
+  });
+  const route = path.map(({ q, r }) => `(${q},${r})`).join(' → ');
+  $('route-summary').textContent = `${path.length - 1} 步${hint.patch ? ' · 需要太华补位' : ''} · ${route}`;
 }
 function renderHand() {
   $('hand').replaceChildren();
@@ -245,7 +294,7 @@ function renderDetail() {
   if (p && !state.mainActionUsed) for (const ability of ABILITIES[p.kind]) {
     const button = document.createElement('button'); button.textContent = ability === 'move' ? '移动' : '技能';
     button.className = ability === mode ? 'active' : 'quiet';
-    button.onclick = () => { mode = ability; render(); }; $('modes').append(button);
+    button.onclick = () => { selectedRoute = undefined; mode = ability; render(); }; $('modes').append(button);
   }
   const bells = availableBells(state);
   if (pieces(state).some(piece => piece.kind === 'bell' && piece.owner === state.turn)) {
@@ -254,6 +303,7 @@ function renderDetail() {
     button.className = mode === 'extraMove' ? 'active' : 'quiet';
     button.disabled = !bells.length || (!!p && !ABILITIES[p.kind].includes('move'));
     button.onclick = () => {
+      selectedRoute = undefined;
       if (!p) selection = null;
       mode = 'extraMove';
       render();
@@ -291,6 +341,7 @@ function updateState(next) {
   state = next;
   selection = null;
   selectedBellId = undefined;
+  selectedRoute = undefined;
   mode = state.mainActionUsed ? 'extraMove' : 'move';
   if (state.phase === 'ended') {
     stopComputer();
@@ -313,6 +364,13 @@ $('handoff').addEventListener('cancel', e => e.preventDefault());
 $('cancel-patch').onclick = () => { pendingAction = null; $('patch-dialog').close(); };
 $('patch-dialog').addEventListener('cancel', () => { pendingAction = null; });
 $('cancel').onclick = () => select(null);
+$('confirm-route').onclick = () => {
+  if (selectedRoute) submit(selectedRoute.action);
+};
+$('cancel-route').onclick = () => {
+  selectedRoute = undefined;
+  renderRoute();
+};
 $('pass').onclick = () => submit({ kind: 'pass' });
 $('end-turn').onclick = () => submit({ kind: 'endTurn' });
 $('resign').onclick = () => { if (confirm('确认认输？')) submit({ kind: 'resign' }); };

@@ -111,3 +111,47 @@
   .start-modes { grid-template-columns: 1fr; max-width: 350px; }
   .start-option { min-height: 94px; }
 }
+
+.route-preview {
+  max-width: 640px;
+  margin: 0 auto 14px;
+  padding: 10px 14px;
+  border: 1px solid #456154;
+  border-radius: 9px;
+  background: #192f26;
+}
+.route-preview p {
+  margin: 0;
+  color: #e1e9df;
+  overflow-wrap: anywhere;
+}
+.route-actions {
+  margin-top: 10px;
+}
+.route-actions button { margin: 0 6px 4px 0; }
+#route-overlay {
+  pointer-events: none;
+  --route-color: #c6f6e3;
+}
+#route-overlay.route-needs-patch {
+  --route-color: #ffe29a;
+}
+#route-overlay polyline {
+  fill: none;
+  stroke: var(--route-color);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#route-overlay circle {
+  fill: #122620;
+  stroke: var(--route-color);
+  stroke-width: 2;
+}
+#route-overlay text {
+  fill: var(--route-color);
+  font-size: 11px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
