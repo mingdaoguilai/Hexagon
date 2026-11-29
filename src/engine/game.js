@@ -226,7 +226,8 @@ function execute(state, action) {
   if (action.kind === 'resign') { next.phase = 'ended'; next.winner = foe; }
   else if (enclosed(board, kingOf(next, foe))) { next.phase = 'ended'; next.winner = actor; }
   else if (enclosed(board, kingOf(next, actor))) { next.phase = 'ended'; next.winner = foe; }
-  next.history.push({ turn: next.turnCount, player: actor, action: structuredClone(action) });
+  const deployedKind = action.kind === 'deploy' ? state.players[actor].hand[action.handIndex] : undefined;
+  next.history.push({ turn: next.turnCount, player: actor, action: structuredClone(action), deployedKind });
   if (extraMove) {
     (next.usedBellIds ??= []).push(action.bellId);
   } else {
@@ -242,6 +243,8 @@ function execute(state, action) {
 export function playerView(state, viewer) {
   const view = structuredClone(state);
   view.players = state.players.map((p, owner) => ({ handCount: p.hand.length, deckCount: p.deck.length, ...(owner === viewer ? { hand: [...p.hand] } : {}) }));
-  view.history = state.history.map(({ turn, player, action }) => ({ turn, player, kind: action.kind }));
+  view.history = state.history.map(({ turn, player, action, deployedKind }) => ({
+    turn, player, kind: action.kind, deployedKind, patchCount: action.patches?.length ?? 0,
+  }));
   return view;
 }
