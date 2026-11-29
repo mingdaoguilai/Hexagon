@@ -38,3 +38,76 @@
   paint-order: stroke;
 }
 .modes { flex-wrap: wrap; }
+
+#game-tools[hidden],
+#start-screen[hidden],
+#game-screen[hidden] {
+  display: none;
+}
+.game-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+.start-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  min-height: min(680px, 75vh);
+  padding: 48px 20px;
+}
+.start-screen h1 {
+  font-size: clamp(28px, 5.8vw, 50px);
+  margin: 0;
+  text-align: center;
+}
+.start-board {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.start-hex {
+  display: grid;
+  place-items: center;
+  width: clamp(34px, 12vw, 62px);
+  aspect-ratio: 1.14;
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  color: #14271e;
+  font: 700 clamp(16px, 5vw, 26px) Georgia, "Microsoft YaHei", serif;
+}
+.start-hex-human { background: var(--green); }
+.start-hex-terrain { background: #3a5141; }
+.start-hex-foe { background: var(--coral); }
+.start-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  width: min(100%, 570px);
+}
+.start-option {
+  display: grid;
+  gap: 10px;
+  min-height: 108px;
+  padding: 20px;
+  text-align: left;
+}
+.start-option strong { font-size: 19px; }
+.start-option span { font-size: 13px; font-weight: 400; }
+.start-option.quiet { background: #182f25; }
+.handoff-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.cell[aria-disabled="true"] { cursor: default; }
+@media (max-width: 540px) {
+  .game-tools { gap: 5px; }
+  .game-tools button { margin: 0; padding: 8px; }
+  .start-modes { grid-template-columns: 1fr; max-width: 350px; }
+  .start-option { min-height: 94px; }
+}

@@ -1,12 +1,16 @@
-import { createGame, applyAction, pieces, kingOf, availableBells } from '../engine/game.js';
+import { createGame, applyAction, pieces, kingOf, availableBells, playerView } from '../engine/game.js';
 import { suggestions } from '../engine/actions.js';
 import { NAMES, SYMBOLS, ABILITIES, DESCRIPTIONS } from '../engine/config.js';
 import { allCells, key, same, neighbors, pressure } from '../engine/hex.js';
 
 const $ = id => document.getElementById(id);
 let state, selection = null, mode = 'move', hints = [], revealed = false, pendingAction = null;
+let gameMode, computerWorker, computerTimer;
 let noticeTimer, selectedBellId;
-const playerName = owner => owner === 0 ? '青方' : '珊瑚方';
+const COMPUTER = 1;
+const playerName = owner => owner === 0 ? '青方' : gameMode === 'computer' ? '电脑' : '珊瑚方';
+const computerTurn = () => gameMode === 'computer' && state?.phase === 'playing' && state.turn === COMPUTER;
+const canAct = () => revealed && state?.phase === 'playing' && !computerTurn();
 const svgNS = 'http://www.w3.org/2000/svg';
 function svg(tag, attrs, text) {
   const el = document.createElementNS(svgNS, tag);
@@ -14,12 +18,94 @@ function svg(tag, attrs, text) {
   if (text !== undefined) el.textContent = text;
   return el;
 }
+function stopComputer() {
+  computerWorker?.terminate();
+  computerWorker = undefined;
+  clearTimeout(computerTimer);
+}
+function setScreen(playing) {
+  $('start-screen').hidden = playing;
+  $('game-screen').hidden = !playing;
+  $('game-tools').hidden = !playing;
+}
+function startGame(chosenMode) {
+  gameMode = chosenMode;
+  $('game-mode').textContent = gameMode === 'computer' ? '与电脑对战' : '本地双人对战';
+  setScreen(true);
+  newGame();
+}
 function newGame() {
+  stopComputer();
   state = createGame({ radius: Number($('radius').value) });
   selection = null; mode = 'move'; revealed = false; hints = []; pendingAction = null;
   selectedBellId = undefined;
   if ($('patch-dialog').open) $('patch-dialog').close();
-  handoff();
+  beginTurn(false);
+}
+function returnToMenu() {
+  if (state?.phase === 'playing' && state.history.length && !confirm('结束当前对局并返回首页？')) return;
+  stopComputer();
+  showTurnNotice();
+  state = null;
+  gameMode = null;
+  if ($('handoff').open) $('handoff').close();
+  setScreen(false);
+  $('start-computer').focus();
+}
+function beginTurn(switched = true) {
+  if (gameMode === 'local') {
+    handoff(switched);
+    return;
+  }
+  revealed = true;
+  render();
+  const isComputer = computerTurn();
+  showTurnNotice('your-turn', isComputer ? '对方回合' : '你的回合');
+  if (isComputer) startComputerTurn();
+}
+function startComputerTurn() {
+  const startingState = state;
+  const startedAt = performance.now();
+  const view = playerView(state, COMPUTER);
+  const receive = actions => {
+    if (state !== startingState) return;
+    stopComputer();
+    computerTimer = setTimeout(() => {
+      if (state === startingState) playComputerPlan(Array.isArray(actions) ? actions : []);
+    }, Math.max(0, 1000 - (performance.now() - startedAt)));
+  };
+  const fallback = async () => {
+    if (state !== startingState) return;
+    stopComputer();
+    try {
+      const { chooseComputerTurn } = await import('../engine/computer.js');
+      if (state === startingState) receive(chooseComputerTurn(view, COMPUTER, { timeLimit: 220 }));
+    } catch {
+      receive([]);
+    }
+  };
+  try {
+    computerWorker = new Worker(new URL('../engine/computer-worker.js', import.meta.url), { type: 'module' });
+    computerWorker.onmessage = event => receive(event.data);
+    computerWorker.onerror = event => { event.preventDefault(); void fallback(); };
+    computerWorker.postMessage({ view, owner: COMPUTER });
+    computerTimer = setTimeout(fallback, 3000);
+  } catch {
+    void fallback();
+  }
+}
+function playComputerPlan(actions, index = 0) {
+  if (!computerTurn()) return;
+  let outcome = actions[index] ? applyAction(state, actions[index]) : null;
+  if (!outcome?.ok) {
+    outcome = applyAction(state, { kind: state.mainActionUsed ? 'endTurn' : 'pass' });
+  }
+  if (!outcome.ok) {
+    $('status').textContent = '无法完成电脑回合，请重新开局。';
+    return;
+  }
+  updateState(outcome.state);
+  if (computerTurn()) computerTimer = setTimeout(() => playComputerPlan(actions, index + 1), 220);
 }
 function showTurnNotice(id, message) {
   clearTimeout(noticeTimer);
@@ -38,7 +124,7 @@ function handoff(switched = false) {
   else showTurnNotice();
 }
 function select(next) {
-  if (!revealed || state.phase === 'ended') return;
+  if (!canAct()) return;
   selection = next;
   if (next?.pieceId) {
     const p = pieces(state).find(p => p.id === next.pieceId);
@@ -52,12 +138,14 @@ function select(next) {
   render();
 }
 function render() {
-  hints = revealed ? suggestions(state, selection, mode, selectedBellId) : [];
+  hints = canAct() ? suggestions(state, selection, mode, selectedBellId) : [];
   $('turn-badge').textContent = playerName(state.turn); $('turn-badge').className = `badge owner-${state.turn}`;
   $('turn-count').textContent = `第 ${state.turnCount} 回合`;
-  $('turn-title').textContent = state.phase === 'ended' ? `${playerName(state.winner)}赢得围猎` : '你的下一步？';
+  $('turn-title').textContent = state.phase === 'ended' ? `${playerName(state.winner)}赢得围猎` : computerTurn() ? '电脑回合' : '你的下一步？';
   if (state.phase === 'ended') {
     $('status').textContent = '对局结束。可以重新开局再来一盘。';
+  } else if (computerTurn()) {
+    $('status').textContent = '电脑正在行动…';
   } else if (hints.some(hint => hint.destination)) {
     $('status').textContent = '选择高亮的来源棋子，银镜会将它搬到正对面。';
   } else if (selection) {
@@ -75,9 +163,9 @@ function render() {
     el.textContent = `${playerName(owner)}国王  ${count} / ${ns.length} 邻格占据${state.board.cells[key(king.coord)].rider ? ' · 被压制' : ''}`;
     return el;
   }));
-  $('pass').disabled = $('resign').disabled = !revealed || state.phase === 'ended';
+  $('pass').disabled = $('resign').disabled = $('cancel').disabled = !canAct();
   $('pass').hidden = state.mainActionUsed && state.phase === 'playing';
-  $('end-turn').hidden = !revealed || state.phase !== 'playing' || !state.mainActionUsed;
+  $('end-turn').hidden = !canAct() || !state.mainActionUsed;
   $('log-count').textContent = `(${state.history.length})`;
   $('history').replaceChildren(...state.history.slice(-20).reverse().map(entry => {
     const el = document.createElement('li');
@@ -96,6 +184,7 @@ function renderTurnEvents() {
 }
 function renderBoard() {
   const board = $('board'); board.replaceChildren();
+  const interactive = canAct();
   const s = 33, extent = (state.board.radius + 1) * Math.sqrt(3) * s;
   board.setAttribute('viewBox', `${-extent} ${-extent} ${extent * 2} ${extent * 2}`);
   for (const coord of allCells(state.board)) {
@@ -104,7 +193,7 @@ function renderBoard() {
     const hint = hints.find(h => same(h.at, coord));
     const transfer = hint?.destination ? ` 搬到 (${hint.destination.q}, ${hint.destination.r})` : '';
     const selected = selection?.pieceId && [base, rider].some(p => p?.id === selection.pieceId);
-    const g = svg('g', { transform: `translate(${x},${y})`, class: `cell ${base ? 'occupied' : ''} ${hint ? hint.patch ? 'patch-cell' : 'legal-cell' : ''} ${selected ? 'selected' : ''}`, role: 'button', tabindex: revealed ? '0' : '-1', 'aria-label': `${coord.q},${coord.r} ${base ? NAMES[base.kind] : '空格'}${rider ? ' 上层教授' : ''}${hint ? ' 可执行动作' : ''}` });
+    const g = svg('g', { transform: `translate(${x},${y})`, class: `cell ${base ? 'occupied' : ''} ${hint ? hint.patch ? 'patch-cell' : 'legal-cell' : ''} ${selected ? 'selected' : ''}`, role: 'button', tabindex: interactive ? '0' : '-1', 'aria-disabled': !interactive, 'aria-label': `${coord.q},${coord.r} ${base ? NAMES[base.kind] : '空格'}${rider ? ' 上层教授' : ''}${hint ? ' 可执行动作' : ''}` });
     if (transfer) g.setAttribute('aria-label', g.getAttribute('aria-label') + transfer);
     const points = Array.from({ length: 6 }, (_, i) => { const a = Math.PI * i / 3; return `${Math.cos(a) * (s - 2)},${Math.sin(a) * (s - 2)}`; }).join(' ');
     g.append(svg('polygon', { points }));
@@ -122,7 +211,7 @@ function renderBoard() {
     } else if (hint) g.append(svg('circle', { r: 5, class: 'target' }));
     g.append(svg('title', {}, `${coord.q},${coord.r}${base ? ` ${NAMES[base.kind]}` : ''}${transfer}`));
     const activate = () => {
-      if (!revealed || state.phase === 'ended') return;
+      if (!canAct()) return;
       if (hint) { submit(hint.action); return; }
       const p = rider?.owner === state.turn ? rider : base;
       if (p?.owner === state.turn) select({ pieceId: p.id });
@@ -135,11 +224,12 @@ function renderBoard() {
 }
 function renderHand() {
   $('hand').replaceChildren();
-  $('deck-count').textContent = `棋盒 ${state.players[state.turn].deck.length} · 对手手牌 ${state.players[1 - state.turn].hand.length}`;
+  const viewer = gameMode === 'computer' ? 0 : state.turn;
+  $('deck-count').textContent = `棋盒 ${state.players[viewer].deck.length} · 对手手牌 ${state.players[1 - viewer].hand.length}`;
   if (!revealed || state.phase === 'ended') { $('hand').textContent = '手牌已收起'; return; }
-  state.players[state.turn].hand.forEach((kind, handIndex) => {
+  state.players[viewer].hand.forEach((kind, handIndex) => {
     const button = document.createElement('button'); button.className = `card ${selection?.handIndex === handIndex ? 'active' : ''}`;
-    button.disabled = state.mainActionUsed;
+    button.disabled = !canAct() || state.mainActionUsed;
     const mark = document.createElement('strong'); mark.textContent = SYMBOLS[kind];
     const name = document.createElement('span'); name.textContent = NAMES[kind];
     button.append(mark, name); button.title = DESCRIPTIONS[kind]; button.setAttribute('aria-pressed', String(selection?.handIndex === handIndex));
@@ -151,7 +241,7 @@ function renderDetail() {
   const kind = p?.kind ?? state.players[state.turn].hand[selection?.handIndex];
   $('selection-detail').textContent = kind ? `${NAMES[kind]} · ${DESCRIPTIONS[kind]}` : '保持连通，利用每一格空间。';
   $('modes').replaceChildren();
-  if (!revealed || state.phase !== 'playing') return;
+  if (!canAct()) return;
   if (p && !state.mainActionUsed) for (const ability of ABILITIES[p.kind]) {
     const button = document.createElement('button'); button.textContent = ability === 'move' ? '移动' : '技能';
     button.className = ability === mode ? 'active' : 'quiet';
@@ -181,6 +271,7 @@ function renderDetail() {
   }
 }
 function submit(action) {
+  if (!canAct()) return;
   const outcome = applyAction(state, action);
   if (outcome.needsPatch) {
     pendingAction = action;
@@ -193,17 +284,21 @@ function submit(action) {
     $('patch-dialog').showModal(); return;
   }
   if (!outcome.ok) { $('status').textContent = outcome.error; return; }
+  updateState(outcome.state);
+}
+function updateState(next) {
   const previousTurn = state.turn;
-  state = outcome.state;
+  state = next;
   selection = null;
   selectedBellId = undefined;
   mode = state.mainActionUsed ? 'extraMove' : 'move';
   if (state.phase === 'ended') {
+    stopComputer();
     revealed = false;
     showTurnNotice();
     render();
   } else if (state.turn !== previousTurn) {
-    handoff(true);
+    beginTurn();
   } else {
     render();
   }
@@ -221,6 +316,9 @@ $('cancel').onclick = () => select(null);
 $('pass').onclick = () => submit({ kind: 'pass' });
 $('end-turn').onclick = () => submit({ kind: 'endTurn' });
 $('resign').onclick = () => { if (confirm('确认认输？')) submit({ kind: 'resign' }); };
-$('new-game').onclick = () => { if (confirm('确认结束当前对局并重新开局？')) newGame(); };
+$('new-game').onclick = () => { if (state.phase === 'ended' || confirm('确认结束当前对局并重新开局？')) newGame(); };
 $('radius').onchange = () => { if (confirm('改变棋盘大小将重新开局，是否继续？')) newGame(); else $('radius').value = state.config.radius; };
-newGame();
+$('start-computer').onclick = () => startGame('computer');
+$('start-local').onclick = () => startGame('local');
+$('back-menu').onclick = returnToMenu;
+$('handoff-menu').onclick = returnToMenu;

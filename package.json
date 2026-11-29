@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Hexagon 六边形围猎棋本地双人原型",
+  "description": "Hexagon 六边形围猎棋，支持电脑对战和本地双人",
   "engines": { "node": ">=22" },
   "scripts": {
     "dev": "node scripts/serve.mjs",
     "start": "node scripts/serve.mjs",
     "test": "node --test",
-    "check": "node --check src/engine/game.js && node --check src/ui/app.js && node --check scripts/serve.mjs"
+    "check": "node --check src/engine/game.js && node --check src/engine/computer.js && node --check src/engine/computer-worker.js && node --check src/ui/app.js && node --check scripts/serve.mjs"
   }
 }
