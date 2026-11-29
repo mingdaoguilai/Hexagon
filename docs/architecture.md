@@ -4,9 +4,9 @@
 
 `createGame(config, rng)` 创建可序列化局面。`applyAction(state, action)` 返回 `{ ok: true, state }`、`{ ok: false, error }` 或带 `needsPatch` 的未决结果。原始输入始终不变。数据使用普通对象而非 Map，便于 JSON 存档、网络传输与回放。
 
-动作包括 `deploy` / `move` / `skill` / `pass` / `resign`。技能负载按棋子区分 `path`、`mountTo`、`pushDir`、`killAt`；多次太华决议按出现顺序记录在 `patches: Coord[]`。UI 可先探测动作，收到补位候选后附带选择重新提交整个事务。
+动作包括 `deploy` / `move` / `skill` / `pass` / `resign` / `endTurn`。银镜技能用 `mirrorFrom` 指定来源棋子。附上 `bellId` 的 `move` 消耗对应丧钟当回合的一次额外移动，`endTurn` 可在正常动作之后放弃剩余次数。多次太华决议按出现顺序记录在 `patches: Coord[]`。UI 可先探测动作，收到补位候选后附带选择重新提交整个事务。
 
-结算顺序：校验与模拟 → 必要的补位决议 → 连通性断言 → 对手国王围死 → 自己国王围死 → 交接回合 → 冷却推进 → 抽牌。
+每个动作单独检查连通和围死。交接发生时依次推进冷却、结算丧钟到期并抽牌。
 
 `actions.js` 生成界面提示，复用相同 reducer，避免两套合法性判定。现阶段全盘克隆加 BFS 对 61–127 格原型够用，后续可添加局面版本缓存与局部图检查。连续路径的中途太华选择尚需 UI 编辑器支持。
 
