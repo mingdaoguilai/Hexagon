@@ -165,6 +165,11 @@ function execute(state, action) {
         for (const to of path.slice(1)) {
           requireRule(distance(p.coord, to) === 1 && isEmpty(board, to), '路径每一步都必须是相邻空格');
           const from = p.coord;
+          if (p.kind === 'ghost') {
+            const supported = neighbors(board, from).some(at => distance(at, to) === 1 && !isEmpty(board, at));
+            requireRule(supported, '幽灵每一步都要绕着同一个相邻棋子或地形滚动');
+            requireRule(pressure(board, to) < 4, '幽灵不能进入或经过坑');
+          }
           remove(board, p); place(board, p, to); connectivity(from);
           requireRule(p.kind !== 'ghost' || pressure(board, to) < 4, '幽灵不能进入坑内');
         }

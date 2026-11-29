@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, applyAction, seededRandom, playerView, pieces } from '../src/engine/game.js';
-import { allCells, isConnected, key } from '../src/engine/hex.js';
+import { allCells, isConnected, key, pressure } from '../src/engine/hex.js';
 import { suggestions } from '../src/engine/actions.js';
 
 const fresh = options => createGame({ firstPlayer: 0, drawPerTurn: 0, ...options }, seededRandom(42));
@@ -64,6 +64,46 @@ test('ghost at pressure four cannot act', () => {
   const s = fresh(); const p = put(s, 'ghost', 1, -1);
   put(s, 'blade', 0, -1); put(s, 'blade', 2, -1);
   assert.equal(applyAction(s, { kind: 'skill', pieceId: p.id, path: [p.coord, { q: 1, r: -2 }] }).ok, false);
+});
+test('ghost cannot roll between two different supports across the screenshot gap', () => {
+  const s = fresh();
+  const king = s.board.cells['4,0'].base;
+  for (const [q, r] of [[5, -2], [4, -2], [3, -1], [3, 0], [4, 0]]) {
+    s.board.cells[key({ q, r })] = { base: { kind: 'terrain', coord: { q, r } }, rider: null };
+  }
+  king.coord = { q: 5, r: 0 };
+  s.board.cells[key(king.coord)] = { base: king, rider: null };
+  const ghost = put(s, 'ghost', 6, -2);
+  s.players[0].hand = ['taihua'];
+  const across = { q: 6, r: -1 };
+  const towardPit = { q: 5, r: -1 };
+  const aroundRim = { q: 6, r: -3 };
+  assert.ok(isConnected(s.board));
+  assert.equal(pressure(s.board, towardPit), 4);
+  const travel = path => applyAction(s, { kind: 'skill', pieceId: ghost.id, path: [ghost.coord, ...path] });
+  assert.match(travel([across]).error, /相邻棋子或地形/);
+  assert.match(travel([towardPit, across]).error, /不能进入或经过坑/);
+  assert.ok(travel([aroundRim]).ok);
+  const targets = suggestions(s, { pieceId: ghost.id }, 'skill').map(h => key(h.at));
+  assert.ok(!targets.includes(key(across)));
+  assert.ok(targets.includes(key(aroundRim)));
+});
+test('an intermediate pit rejects the whole ghost path even if the endpoint is clear', () => {
+  const s = fresh();
+  const ghost = put(s, 'ghost', 0, -1);
+  put(s, 'blade', 3, -1);
+  const first = { q: 1, r: -1 };
+  const pit = { q: 2, r: -1 };
+  const exit = { q: 3, r: -2 };
+  const before = structuredClone(s);
+  const action = { kind: 'skill', pieceId: ghost.id, path: [ghost.coord, first, pit, exit] };
+  assert.equal(pressure(s.board, exit), 1);
+  assert.ok(applyAction(s, { ...action, path: [ghost.coord, first] }).ok);
+  assert.match(applyAction(s, action).error, /不能进入或经过坑/);
+  assert.deepEqual(s, before);
+  const crescent = structuredClone(s);
+  crescent.board.cells['0,-1'].base.kind = 'crescent';
+  assert.ok(applyAction(crescent, action).ok);
 });
 test('professor mounts a king, suppresses it, then dismounts', () => {
   const s = fresh(); const p = put(s, 'professor', 0, -1);
