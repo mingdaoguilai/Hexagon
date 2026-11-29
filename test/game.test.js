@@ -14,7 +14,12 @@ function accepted(s, a) { const result = applyAction(s, a); assert.equal(result.
 test('initial board is symmetric, connected and contains 91 cells', () => {
   const s = fresh(); assert.equal(allCells(s.board).length, 91); assert.equal(Object.keys(s.board.cells).length, 5);
   assert.ok(isConnected(s.board)); assert.equal(s.players[0].hand.length, 10); assert.equal(s.players[1].hand.length, 11);
-  assert.equal(s.players[0].deck.length, 10); assert.equal(s.players[1].deck.length, 9);
+  assert.equal(s.players[0].deck.length, 14); assert.equal(s.players[1].deck.length, 13);
+  for (const player of s.players) {
+    const cards = [...player.hand, ...player.deck];
+    assert.equal(cards.filter(card => card === 'bell').length, 2);
+    assert.equal(cards.filter(card => card === 'mirror').length, 2);
+  }
   assert.deepEqual(fresh(), fresh());
 });
 test('all configured radii have correct cell counts', () => {
@@ -131,7 +136,7 @@ test('simultaneous enclosure favors the actor and ended games reject actions', (
 });
 test('public player view hides opponent hand, both decks and private history payloads', () => {
   const s = fresh(); const view = playerView(s, 0);
-  assert.equal(view.players[1].hand, undefined); assert.equal(view.players[0].deck, undefined); assert.equal(view.players[1].deckCount, 9);
+  assert.equal(view.players[1].hand, undefined); assert.equal(view.players[0].deck, undefined); assert.equal(view.players[1].deckCount, 13);
   assert.deepEqual(view.players[0].hand, s.players[0].hand);
 });
 test('seeded simulated matches preserve connectivity, kings, layering and immutability', () => {
@@ -140,8 +145,8 @@ test('seeded simulated matches preserve connectivity, kings, layering and immuta
     for (let i = 0; i < 50 && s.phase === 'playing'; i++) {
       const choices = [];
       for (let handIndex = 0; handIndex < s.players[s.turn].hand.length; handIndex++) choices.push(...suggestions(s, { handIndex }));
-      for (const p of pieces(s).filter(p => p.owner === s.turn)) for (const mode of ['move', 'skill']) choices.push(...suggestions(s, { pieceId: p.id }, mode).filter(x => !x.patch));
-      const a = choices.length ? choices[Math.floor(rng() * choices.length)].action : { kind: 'pass' };
+      for (const p of pieces(s).filter(p => p.owner === s.turn)) for (const mode of ['move', 'skill', 'extraMove']) choices.push(...suggestions(s, { pieceId: p.id }, mode).filter(x => !x.patch));
+      const a = choices.length ? choices[Math.floor(rng() * choices.length)].action : { kind: s.mainActionUsed ? 'endTurn' : 'pass' };
       const copy = structuredClone(s), result = applyAction(s, a);
       assert.deepEqual(s, copy); if (result.needsPatch) continue;
       assert.equal(result.ok, true, result.error); s = result.state;
